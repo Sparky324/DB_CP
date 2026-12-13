@@ -27,6 +27,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/airline_test
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/airline_test
       PYTHONPATH: .
 
     steps:
