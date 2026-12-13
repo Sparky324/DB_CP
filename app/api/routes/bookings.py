@@ -1,0 +1,50 @@
+from fastapi import APIRouter, Depends, Path, Query
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.schemas.bookings import (
+    BookingCreate,
+    BookingResponse,
+    BookingDetailResponse,
+    BookingListResponse,
+    TicketListResponse
+)
+from app.services.bookings import (
+    create_booking,
+    get_booking,
+    list_bookings,
+    cancel_booking,
+    get_booking_tickets
+)
+
+router = APIRouter(prefix="/api/bookings", tags=["Bookings"])
+
+
+@router.post("", response_model=BookingResponse, status_code=201)
+def add_booking(payload: BookingCreate, db: Session = Depends(get_db)):
+    return create_booking(db, payload)
+
+
+@router.get("", response_model=BookingListResponse)
+def list_user_bookings(
+    user_id: int = Query(gt=0),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db)
+):
+    return list_bookings(db, user_id, limit, offset)
+
+
+@router.get("/{booking_id}", response_model=BookingDetailResponse)
+def get_booking_info(booking_id: int = Path(gt=0), db: Session = Depends(get_db)):
+    return get_booking(db, booking_id)
+
+
+@router.post("/{booking_id}/cancel", response_model=BookingResponse)
+def cancel_user_booking(booking_id: int = Path(gt=0), db: Session = Depends(get_db)):
+    return cancel_booking(db, booking_id)
+
+
+@router.get("/{booking_id}/tickets", response_model=TicketListResponse)
+def list_booking_tickets(booking_id: int = Path(gt=0), db: Session = Depends(get_db)):
+    return get_booking_tickets(db, booking_id)
