@@ -27,6 +27,7 @@ jobs:
 
     env:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/airline_test
+      PYTHONPATH: .
 
     steps:
       - name: Checkout repository
@@ -42,5 +43,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+      - name: Check application files
+        run: |
+          test -f app/__init__.py
+          test -f app/main.py
+          test -f app/config.py
+          test -f app/db.py
+
       - name: Run tests
-        run: pytest -v
+        run: python -m pytest -v
