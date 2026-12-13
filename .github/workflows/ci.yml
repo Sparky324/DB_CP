@@ -44,8 +44,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Create application database role
+      - name: Create database roles
         run: |
+          psql "postgresql://postgres:postgres@localhost:5432/airline_test" \
+            -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE owner LOGIN PASSWORD 'owner_password';"
+
           psql "postgresql://postgres:postgres@localhost:5432/airline_test" \
             -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE app_user LOGIN PASSWORD 'app_password';"
