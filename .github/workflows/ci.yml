@@ -44,6 +44,18 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
+            - name: Create application database role
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/airline_test" \
+            -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE app_user LOGIN PASSWORD 'app_password';"
+
+      - name: Apply database migrations
+        run: |
+          psql "postgresql://postgres:postgres@localhost:5432/airline_test" \
+            -v ON_ERROR_STOP=1 \
+            -f db/migrations/V001__init.sql
+
       - name: Check application files
         run: |
           test -f app/__init__.py
