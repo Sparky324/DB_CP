@@ -44,7 +44,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-            - name: Create application database role
+      - name: Create application database role
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/airline_test" \
             -v ON_ERROR_STOP=1 \
