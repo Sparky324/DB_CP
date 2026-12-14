@@ -26,8 +26,9 @@ jobs:
           --health-retries 10
 
     env:
-      DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/airline_test
-      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/airline_test
+      DATABASE_URL: postgresql+psycopg://app_user:app_password@localhost:5432/airline_test
+      OWNER_DATABASE_URL: postgresql://owner:owner_password@localhost:5432/airline_test
+      TEST_DATABASE_URL: postgresql+psycopg://app_user:app_password@localhost:5432/airline_test
       PYTHONPATH: .
 
     steps:
@@ -54,11 +55,22 @@ jobs:
             -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE app_user LOGIN PASSWORD 'app_password';"
 
-      - name: Apply database migrations
+          psql "postgresql://postgres:postgres@localhost:5432/airline_test" \
+            -v ON_ERROR_STOP=1 \
+            -c "GRANT CONNECT ON DATABASE airline_test TO owner, app_user;"
+
+      - name: Grant database permissions
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/airline_test" \
             -v ON_ERROR_STOP=1 \
-            -f db/migrations/V001__init.sql
+            -c "GRANT CONNECT, CREATE ON DATABASE airline_test TO owner;"
+
+          psql "postgresql://postgres:postgres@localhost:5432/airline_test" \
+            -v ON_ERROR_STOP=1 \
+            -c "GRANT CREATE ON SCHEMA public TO owner;"
+
+      - name: Apply database migrations
+        run: python scripts/migrate.py
 
       - name: Check application files
         run: |

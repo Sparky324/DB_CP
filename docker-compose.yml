@@ -9,6 +9,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       APP_DB_USER: ${APP_DB_USER}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      OWNER_DB_USER: ${OWNER_DB_USER}
+      OWNER_DB_PASSWORD: ${OWNER_DB_PASSWORD}
     ports:
       - "5432:5432"
     volumes:
@@ -20,6 +22,16 @@ services:
       timeout: 5s
       retries: 10
 
+  migrate:
+    build: .
+    container_name: airline_migrate
+    command: python scripts/migrate.py
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+
   app:
     build: .
     container_name: airline_app
@@ -29,8 +41,8 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   postgres_data:
