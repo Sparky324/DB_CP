@@ -1,4 +1,6 @@
+import string
 import uuid
+import random
 
 import pytest
 from sqlalchemy import text
@@ -99,14 +101,21 @@ def test_delete_import_batch_cascades_to_errors(db_session):
 
 
 def test_delete_airline_restricted_by_aircraft(db_session):
+    iata_code = ''.join(random.choices(string.ascii_uppercase, k=2))
+    icao_code = ''.join(random.choices(string.ascii_uppercase, k=3))
+
     result = db_session.execute(
         text("""
             INSERT INTO core.airlines
                 (iata_code, icao_code, name, country)
             VALUES
-                ('QA', 'QAA', 'Test Airline', 'Germany')
+                (:iata_code, :icao_code, 'Test Airline', 'Germany')
             RETURNING airline_id
-        """)
+        """),
+        {
+            "iata_code": iata_code,
+            "icao_code": icao_code
+        }
     )
 
     airline_id = result.scalar_one()
@@ -142,4 +151,3 @@ def test_delete_airline_restricted_by_aircraft(db_session):
             """),
             {"airline_id": airline_id}
         )
-
