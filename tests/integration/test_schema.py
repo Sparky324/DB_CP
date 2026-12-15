@@ -47,5 +47,6 @@ def test_staging_tables_exist(test_engine):
 
     assert actual_tables == {
         "import_batches",
-        "import_errors"
+        "import_errors",
+        "import_rows"
     }

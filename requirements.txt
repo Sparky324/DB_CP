@@ -6,3 +6,4 @@ pydantic-settings
 pytest
 httpx
 email-validator
+python-dotenv

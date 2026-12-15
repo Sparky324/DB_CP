@@ -2,10 +2,11 @@ import hashlib
 import os
 import re
 from pathlib import Path
+from dotenv import load_dotenv
 
 import psycopg
 
-
+load_dotenv()
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "db" / "migrations"
 MIGRATION_PATTERN = re.compile(r"^V(\d+)__.+\.sql$")
 LOCK_KEY = 2026121401
