@@ -10,9 +10,21 @@ from app.schemas.airlines import AirlineResponse, AirlineListResponse, AirlineCr
 def get_airlines(
     db: Session,
     search: str | None = None,
+    sort_by: str = "name",
+    sort_order: str = "asc",
     limit: int = 100,
     offset: int = 0
 ) -> AirlineListResponse:
+    sort_columns = {
+        "name": "name",
+        "country": "country",
+        "iata_code": "iata_code",
+        "icao_code": "icao_code"
+    }
+
+    sort_column = sort_columns[sort_by]
+    sort_direction = "DESC" if sort_order == "desc" else "ASC"
+
     filters = []
     params = {
         "limit": limit,
@@ -51,7 +63,7 @@ def get_airlines(
                 country
             FROM core.airlines
             {where_clause}
-            ORDER BY name
+            ORDER BY {sort_column} {sort_direction} NULLS LAST, airline_id ASC
             LIMIT :limit OFFSET :offset
         """),
         params

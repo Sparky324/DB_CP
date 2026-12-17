@@ -50,29 +50,56 @@ def get_aircraft(db, aircraft_id: int):
     return dict(result)
 
 
-def list_aircraft(db, limit: int, offset: int, airline_id: int | None):
+def list_aircraft(
+    db,
+    limit: int,
+    offset: int,
+    airline_id: int | None,
+    search: str | None = None,
+    sort_by: str = "aircraft_id",
+    sort_order: str = "asc"
+):
+    sort_columns = {
+        "aircraft_id": "aircraft_id",
+        "registration": "registration",
+        "manufacture_year": "manufacture_year",
+        "status": "status"
+    }
+
+    sort_column = sort_columns[sort_by]
+    sort_direction = "DESC" if sort_order == "desc" else "ASC"
+
+    filters = ["(:airline_id IS NULL OR airline_id = :airline_id)"]
+    params = {
+        "airline_id": airline_id,
+        "limit": limit,
+        "offset": offset
+    }
+
+    if search:
+        filters.append("registration ILIKE :search")
+        params["search"] = f"%{search}%"
+
+    where_clause = " AND ".join(filters)
+
     items = db.execute(
-        text("""
+        text(f"""
             SELECT *
             FROM core.aircraft
-            WHERE (:airline_id IS NULL OR airline_id = :airline_id)
-            ORDER BY aircraft_id
+            WHERE {where_clause}
+            ORDER BY {sort_column} {sort_direction} NULLS LAST, aircraft_id ASC
             LIMIT :limit OFFSET :offset
         """),
-        {
-            "airline_id": airline_id,
-            "limit": limit,
-            "offset": offset
-        }
+        params
     ).mappings().all()
 
     total = db.execute(
-        text("""
+        text(f"""
             SELECT COUNT(*)
             FROM core.aircraft
-            WHERE (:airline_id IS NULL OR airline_id = :airline_id)
+            WHERE {where_clause}
         """),
-        {"airline_id": airline_id}
+        params
     ).scalar_one()
 
     return {

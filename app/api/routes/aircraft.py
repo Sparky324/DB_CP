@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -27,11 +29,22 @@ def create(payload: AircraftCreate, db: Session = Depends(get_db)):
 @router.get("", response_model=AircraftListResponse)
 def list_all(
     airline_id: int | None = Query(default=None, gt=0),
+    search: str | None = Query(default=None, max_length=100),
+    sort_by: Literal["aircraft_id", "registration", "manufacture_year", "status"] = "aircraft_id",
+    sort_order: Literal["asc", "desc"] = "asc",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db)
 ):
-    return list_aircraft(db, limit, offset, airline_id)
+    return list_aircraft(
+        db,
+        limit,
+        offset,
+        airline_id,
+        search,
+        sort_by,
+        sort_order
+    )
 
 
 @router.get("/{aircraft_id}", response_model=AircraftResponse)

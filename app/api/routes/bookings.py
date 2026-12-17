@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
@@ -31,11 +33,29 @@ def add_booking(payload: BookingCreate, db: Session = Depends(get_db)):
 @router.get("", response_model=BookingListResponse)
 def list_user_bookings(
     user_id: int = Query(gt=0),
+    booking_status: Literal[
+        "pending",
+        "confirmed",
+        "cancelled",
+        "expired",
+        "refunded",
+        "partially_refunded"
+    ] | None = None,
+    sort_by: Literal["created_at", "total_amount", "status"] = "created_at",
+    sort_order: Literal["asc", "desc"] = "desc",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db)
 ):
-    return list_bookings(db, user_id, limit, offset)
+    return list_bookings(
+        db,
+        user_id,
+        booking_status,
+        sort_by,
+        sort_order,
+        limit,
+        offset
+    )
 
 
 @router.get("/{booking_id}", response_model=BookingDetailResponse)

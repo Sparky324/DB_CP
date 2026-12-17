@@ -256,7 +256,7 @@ def get_flights(
             arrival_airport.iata_code,
             arrival_airport.name,
             arrival_airport.city
-        ORDER BY {sort_column} {sort_direction}
+        ORDER BY {sort_column} {sort_direction} NULLS LAST, f.flight_id ASC
         LIMIT :limit OFFSET :offset
     """)
 

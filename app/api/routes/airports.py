@@ -1,4 +1,6 @@
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -29,11 +31,20 @@ def create(payload: AirportCreate, db: Session = Depends(get_db)):
 @router.get("", response_model=AirportListResponse)
 def list_airports(
     search: str | None = Query(default=None, max_length=100),
+    sort_by: Literal["name", "city", "country", "iata_code"] = "name",
+    sort_order: Literal["asc", "desc"] = "asc",
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db)
 ):
-    return get_airports(db=db, search=search, limit=limit, offset=offset)
+    return get_airports(
+        db=db,
+        search=search,
+        sort_by=sort_by,
+        sort_order=sort_order,
+        limit=limit,
+        offset=offset
+    )
 
 
 @router.get("/{airport_id}", response_model=AirportResponse)

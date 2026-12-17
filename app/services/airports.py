@@ -10,9 +10,20 @@ from app.schemas.airports import AirportResponse, AirportListResponse, AirportCr
 def get_airports(
     db: Session,
     search: str | None = None,
+    sort_by: str = "name",
+    sort_order: str = "asc",
     limit: int = 100,
     offset: int = 0
 ) -> AirportListResponse:
+    sort_columns = {
+        "name": "name",
+        "city": "city",
+        "country": "country",
+        "iata_code": "iata_code"
+    }
+    sort_column = sort_columns[sort_by]
+    sort_direction = "DESC" if sort_order == "desc" else "ASC"
+
     filters = []
     params = {
         "limit": limit,
@@ -53,7 +64,7 @@ def get_airports(
                 timezone
             FROM core.airports
             {where_clause}
-            ORDER BY name
+            ORDER BY {sort_column} {sort_direction} NULLS LAST, airport_id ASC
             LIMIT :limit OFFSET :offset
         """),
         params

@@ -54,6 +54,10 @@
 | GET | `/reports/bookings` | Отчёт по бронированиям |
 | GET | `/reports/passengers` | Отчёт по пассажиропотоку |
 | GET | `/reports/occupancy` | Отчёт по загрузке рейсов |
+| GET | `/api/analytics/flight-load` | Загрузка и доступность мест по рейсам |
+| GET | `/api/analytics/routes` | Популярность маршрутов |
+| GET | `/api/analytics/airline-revenue` | Выручка и количество проданных билетов по авиакомпаниям |
+| GET | `/api/analytics/booking-statistics` | Статистика бронирований |
 
 ## 7. Общие правила
 
