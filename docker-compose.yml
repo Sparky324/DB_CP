@@ -32,12 +32,27 @@ services:
       db:
         condition: service_healthy
 
+  seed:
+    build: .
+    entrypoint: ["python", "scripts/seed_data.py"]
+    command: ["--mode", "seed"]
+    env_file:
+      - .env
+    profiles: ["data-tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
   app:
     build: .
     container_name: airline_app
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      OWNER_DATABASE_URL: ""
     ports:
       - "8000:8000"
     depends_on:

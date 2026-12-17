@@ -48,6 +48,19 @@ class AirlineRevenueItem(BaseModel):
     ticket_revenue: Decimal
 
 
+class AirlineMonthlyFinancialItem(BaseModel):
+    airline_id: int
+    airline_name: str
+    reporting_month: date
+    currency: str
+    booking_count: int
+    paid_booking_count: int
+    gross_payments: Decimal
+    refunds: Decimal
+    net_revenue: Decimal
+    last_transaction_at: datetime
+
+
 class BookingStatisticsItem(BaseModel):
     booking_date: date
     status: str

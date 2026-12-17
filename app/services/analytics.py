@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.schemas.analytics import (
+    AirlineMonthlyFinancialItem,
     AirlineRevenueItem,
     AnalyticsResponse,
     BookingStatisticsItem,
@@ -194,6 +195,68 @@ def get_airline_revenue(
             "currency": "currency",
             "sold_tickets": "sold_tickets",
             "ticket_revenue": "ticket_revenue",
+        },
+    )
+
+
+def get_airline_monthly_financials(
+    db: Session,
+    airline_id: int | None,
+    start_month: date | None,
+    end_month: date | None,
+    currency: str | None,
+    limit: int,
+    offset: int,
+    sort_by: str = "reporting_month",
+    sort_order: str = "desc",
+) -> AnalyticsResponse[AirlineMonthlyFinancialItem]:
+    filters = []
+    params = {}
+
+    if airline_id is not None:
+        filters.append("airline_id = :airline_id")
+        params["airline_id"] = airline_id
+    if start_month is not None:
+        filters.append("reporting_month >= :start_month")
+        params["start_month"] = start_month
+    if end_month is not None:
+        filters.append("reporting_month <= :end_month")
+        params["end_month"] = end_month
+    if currency is not None:
+        filters.append("currency = :currency")
+        params["currency"] = currency.upper()
+
+    where_clause = f" WHERE {' AND '.join(filters)}" if filters else ""
+
+    return _get_page(
+        db,
+        f"""
+            SELECT *
+            FROM core.mv_airline_monthly_financials
+            {where_clause}
+            ORDER BY {{order_column}} {{order_direction}},
+                     airline_id, currency, reporting_month
+            LIMIT :limit OFFSET :offset
+        """,
+        "SELECT COUNT(*) FROM core.mv_airline_monthly_financials"
+        + where_clause,
+        params,
+        AirlineMonthlyFinancialItem,
+        limit,
+        offset,
+        sort_by,
+        sort_order,
+        {
+            "airline_id": "airline_id",
+            "airline_name": "airline_name",
+            "reporting_month": "reporting_month",
+            "currency": "currency",
+            "booking_count": "booking_count",
+            "paid_booking_count": "paid_booking_count",
+            "gross_payments": "gross_payments",
+            "refunds": "refunds",
+            "net_revenue": "net_revenue",
+            "last_transaction_at": "last_transaction_at",
         },
     )
 
