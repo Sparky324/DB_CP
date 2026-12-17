@@ -11,6 +11,10 @@ def test_full_booking_flow(client):
     letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     iata_code = "".join(letters[int(c, 16) % 26] for c in suffix[:2])
     icao_code = "".join(letters[int(c, 16) % 26] for c in suffix[:3])
+    departure_iata = "".join(letters[(int(c, 16) + 3) % 26] for c in suffix[:3])
+    departure_icao = "".join(letters[(int(c, 16) + 5) % 26] for c in suffix[:4])
+    arrival_iata = "".join(letters[(int(c, 16) + 8) % 26] for c in suffix[:3])
+    arrival_icao = "".join(letters[(int(c, 16) + 11) % 26] for c in suffix[:4])
 
     airline_response = client.post(
         "/api/airlines",
@@ -27,8 +31,8 @@ def test_full_booking_flow(client):
     departure_response = client.post(
         "/api/airports",
         json={
-            "iata_code": f"D{suffix[:2]}",
-            "icao_code": f"ED{suffix[:2]}",
+            "iata_code": departure_iata,
+            "icao_code": departure_icao,
             "name": f"Departure {suffix}",
             "city": "Berlin",
             "country": "Germany",
@@ -41,8 +45,8 @@ def test_full_booking_flow(client):
     arrival_response = client.post(
         "/api/airports",
         json={
-            "iata_code": f"A{suffix[:2]}",
-            "icao_code": f"EA{suffix[:2]}",
+            "iata_code": arrival_iata,
+            "icao_code": arrival_icao,
             "name": f"Arrival {suffix}",
             "city": "Paris",
             "country": "France",
