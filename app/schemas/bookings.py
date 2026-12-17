@@ -61,3 +61,18 @@ class BookingListResponse(BaseModel):
 class TicketListResponse(BaseModel):
     items: list[TicketResponse]
     total: int
+
+
+class PaymentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    payment_id: int
+    booking_id: int
+    payment_type: str
+    status: str
+    amount: Decimal
+    currency: str
+    external_reference: str | None
+    created_at: datetime
+    completed_at: datetime | None
+    

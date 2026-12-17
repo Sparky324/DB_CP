@@ -1,7 +1,10 @@
+from fastapi import HTTPException
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app.schemas.airlines import AirlineResponse, AirlineListResponse
+from app.schemas.airlines import AirlineResponse, AirlineListResponse, AirlineCreate, AirlineUpdate
 
 
 def get_airlines(
@@ -60,3 +63,98 @@ def get_airlines(
     ]
 
     return AirlineListResponse(items=items, total=total)
+
+
+def create_airline(db, payload: AirlineCreate):
+    try:
+        result = db.execute(
+            text("""
+                INSERT INTO core.airlines (
+                    iata_code, icao_code, name, country
+                )
+                VALUES (
+                    :iata_code, :icao_code, :name, :country
+                )
+                RETURNING *
+            """),
+            payload.model_dump()
+        ).mappings().one()
+
+        db.commit()
+        return dict(result)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Airline code already exists")
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Database error")
+
+
+def get_airline(db, airline_id: int):
+    result = db.execute(
+        text("SELECT * FROM core.airlines WHERE airline_id = :airline_id"),
+        {"airline_id": airline_id}
+    ).mappings().first()
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Airline not found")
+
+    return dict(result)
+
+
+def update_airline(db, airline_id: int, payload: AirlineUpdate):
+    data = payload.model_dump(exclude_unset=True)
+
+    if not data:
+        raise HTTPException(status_code=400, detail="No fields to update")
+
+    get_airline(db, airline_id)
+
+    assignments = ", ".join(f"{key} = :{key}" for key in data)
+
+    try:
+        result = db.execute(
+            text(f"""
+                UPDATE core.airlines
+                SET {assignments}
+                WHERE airline_id = :airline_id
+                RETURNING *
+            """),
+            {**data, "airline_id": airline_id}
+        ).mappings().one()
+
+        db.commit()
+        return dict(result)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Airline code already exists")
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Database error")
+
+
+def delete_airline(db, airline_id: int):
+    try:
+        result = db.execute(
+            text("""
+                DELETE FROM core.airlines
+                WHERE airline_id = :airline_id
+                RETURNING airline_id
+            """),
+            {"airline_id": airline_id}
+        ).scalar_one_or_none()
+
+        if result is None:
+            raise HTTPException(status_code=404, detail="Airline not found")
+
+        db.commit()
+        return {"message": "Airline deleted"}
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Airline is referenced by other records")
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Database error")

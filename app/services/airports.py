@@ -1,7 +1,10 @@
+from fastapi import HTTPException
+
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
-from app.schemas.airports import AirportResponse, AirportListResponse
+from app.schemas.airports import AirportResponse, AirportListResponse, AirportCreate, AirportUpdate
 
 
 def get_airports(
@@ -62,3 +65,98 @@ def get_airports(
     ]
 
     return AirportListResponse(items=items, total=total)
+
+
+def create_airport(db, payload: AirportCreate):
+    try:
+        result = db.execute(
+            text("""
+                INSERT INTO core.airports (
+                    iata_code, icao_code, name, city, country, timezone
+                )
+                VALUES (
+                    :iata_code, :icao_code, :name, :city, :country, :timezone
+                )
+                RETURNING *
+            """),
+            payload.model_dump()
+        ).mappings().one()
+
+        db.commit()
+        return dict(result)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Airport code already exists")
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Database error")
+
+
+def get_airport(db, airport_id: int):
+    result = db.execute(
+        text("SELECT * FROM core.airports WHERE airport_id = :airport_id"),
+        {"airport_id": airport_id}
+    ).mappings().first()
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Airport not found")
+
+    return dict(result)
+
+
+def update_airport(db, airport_id: int, payload: AirportUpdate):
+    data = payload.model_dump(exclude_unset=True)
+
+    if not data:
+        raise HTTPException(status_code=400, detail="No fields to update")
+
+    get_airport(db, airport_id)
+
+    assignments = ", ".join(f"{key} = :{key}" for key in data)
+
+    try:
+        result = db.execute(
+            text(f"""
+                UPDATE core.airports
+                SET {assignments}
+                WHERE airport_id = :airport_id
+                RETURNING *
+            """),
+            {**data, "airport_id": airport_id}
+        ).mappings().one()
+
+        db.commit()
+        return dict(result)
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Airport code already exists")
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Database error")
+
+
+def delete_airport(db, airport_id: int):
+    try:
+        result = db.execute(
+            text("""
+                DELETE FROM core.airports
+                WHERE airport_id = :airport_id
+                RETURNING airport_id
+            """),
+            {"airport_id": airport_id}
+        ).scalar_one_or_none()
+
+        if result is None:
+            raise HTTPException(status_code=404, detail="Airport not found")
+
+        db.commit()
+        return {"message": "Airport deleted"}
+
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Airport is referenced by flights")
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Database error")
