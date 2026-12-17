@@ -8,13 +8,16 @@ from fastapi.testclient import TestClient
 
 def test_full_booking_flow(client):
     suffix = uuid4().hex[:8].upper()
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    iata_code = "".join(letters[int(c, 16) % 26] for c in suffix[:2])
+    icao_code = "".join(letters[int(c, 16) % 26] for c in suffix[:3])
 
     airline_response = client.post(
         "/api/airlines",
         json={
             "name": f"Test Airline {suffix}",
-            "iata_code": suffix[:2],
-            "icao_code": suffix[:3],
+            "iata_code": iata_code,
+            "icao_code": icao_code,
             "country": "Germany"
         }
     )
