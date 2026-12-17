@@ -57,7 +57,13 @@
 | GET | `/api/analytics/flight-load` | Загрузка и доступность мест по рейсам |
 | GET | `/api/analytics/routes` | Популярность маршрутов |
 | GET | `/api/analytics/airline-revenue` | Выручка и количество проданных билетов по авиакомпаниям |
+| GET | `/api/analytics/airline-monthly-financials` | Финансовые показатели авиакомпаний по месяцам и валютам из материализованного представления |
 | GET | `/api/analytics/booking-statistics` | Статистика бронирований |
+
+`/api/analytics/airline-monthly-financials` поддерживает фильтры `airline_id`,
+`start_month`, `end_month` и `currency`, сортировку и пагинацию. Даты периода
+включительны. Обновление материализованного представления через API не
+предоставляется.
 
 ## 7. Общие правила
 
