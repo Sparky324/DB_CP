@@ -64,16 +64,52 @@ def create_passenger(db: Session, payload: PassengerCreate) -> PassengerResponse
 def list_passengers(
     db: Session,
     user_id: int,
-    limit: int,
-    offset: int
+    search: str | None = None,
+    sort_by: str = "passenger_id",
+    sort_order: str = "asc",
+    limit: int = 20,
+    offset: int = 0
 ) -> PassengerListResponse:
-    params = {"user_id": user_id, "limit": limit, "offset": offset}
+    sort_columns = {
+        "passenger_id": "passenger_id",
+        "first_name": "first_name",
+        "last_name": "last_name",
+        "birth_date": "birth_date"
+    }
+
+    sort_column = sort_columns.get(sort_by)
+
+    if sort_column is None or sort_order not in ("asc", "desc"):
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid sorting parameters"
+        )
+
+    sort_direction = sort_order.upper()
+
+    filters = ["user_id = :user_id"]
+    params = {
+        "user_id": user_id,
+        "limit": limit,
+        "offset": offset
+    }
+
+    if search:
+        filters.append("""
+            (
+                first_name ILIKE :search
+                OR last_name ILIKE :search
+            )
+        """)
+        params["search"] = f"%{search}%"
+
+    where_clause = " AND ".join(filters)
 
     total = db.execute(
-        text("""
+        text(f"""
             SELECT COUNT(*)
             FROM core.passengers
-            WHERE user_id = :user_id
+            WHERE {where_clause}
         """),
         params
     ).scalar_one()
@@ -82,8 +118,8 @@ def list_passengers(
         text(f"""
             SELECT {_PASSENGER_COLUMNS}
             FROM core.passengers
-            WHERE user_id = :user_id
-            ORDER BY passenger_id
+            WHERE {where_clause}
+            ORDER BY {sort_column} {sort_direction} NULLS LAST, passenger_id ASC
             LIMIT :limit OFFSET :offset
         """),
         params

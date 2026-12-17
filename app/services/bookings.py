@@ -197,16 +197,39 @@ def get_booking(db: Session, booking_id: int) -> BookingDetailResponse:
 def list_bookings(
     db: Session,
     user_id: int,
-    limit: int,
-    offset: int
+    booking_status: str | None = None,
+    sort_by: str = "created_at",
+    sort_order: str = "desc",
+    limit: int = 20,
+    offset: int = 0
 ) -> BookingListResponse:
-    params = {"user_id": user_id, "limit": limit, "offset": offset}
+    sort_columns = {
+        "created_at": "created_at",
+        "total_amount": "total_amount",
+        "status": "status"
+    }
+
+    sort_column = sort_columns[sort_by]
+    sort_direction = "DESC" if sort_order == "desc" else "ASC"
+
+    filters = ["user_id = :user_id"]
+    params = {
+        "user_id": user_id,
+        "limit": limit,
+        "offset": offset
+    }
+
+    if booking_status:
+        filters.append("status = :booking_status")
+        params["booking_status"] = booking_status
+
+    where_clause = " AND ".join(filters)
 
     total = db.execute(
-        text("""
+        text(f"""
             SELECT COUNT(*)
             FROM core.bookings
-            WHERE user_id = :user_id
+            WHERE {where_clause}
         """),
         params
     ).scalar_one()
@@ -215,8 +238,8 @@ def list_bookings(
         text(f"""
             SELECT {_BOOKING_COLUMNS}
             FROM core.bookings
-            WHERE user_id = :user_id
-            ORDER BY created_at DESC, booking_id DESC
+            WHERE {where_clause}
+            ORDER BY {sort_column} {sort_direction} NULLS LAST, booking_id DESC
             LIMIT :limit OFFSET :offset
         """),
         params

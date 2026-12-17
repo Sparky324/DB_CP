@@ -47,15 +47,35 @@ def get_cabin(db: Session, cabin_id: int):
 def list_cabins(
     db: Session,
     aircraft_id: int | None = None,
+    search: str | None = None,
+    sort_by: str = "cabin_id",
+    sort_order: str = "asc",
     limit: int = 100,
     offset: int = 0
 ):
+    sort_columns = {
+        "cabin_id": "cabin_id",
+        "cabin_code": "cabin_code",
+        "cabin_name": "cabin_name",
+        "seat_count": "seat_count"
+    }
+
+    sort_column = sort_columns.get(sort_by)
+    if sort_column is None or sort_order not in ("asc", "desc"):
+        raise HTTPException(status_code=422, detail="Invalid sorting parameters")
+
     conditions = []
     params = {"limit": limit, "offset": offset}
 
     if aircraft_id is not None:
         conditions.append("aircraft_id = :aircraft_id")
         params["aircraft_id"] = aircraft_id
+
+    if search:
+        conditions.append(
+            "(cabin_code ILIKE :search OR cabin_name ILIKE :search)"
+        )
+        params["search"] = f"%{search}%"
 
     where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
 
@@ -64,7 +84,8 @@ def list_cabins(
             SELECT *
             FROM core.cabins
             {where}
-            ORDER BY cabin_id
+            ORDER BY {sort_column} {sort_order.upper()} NULLS LAST,
+                     cabin_id ASC
             LIMIT :limit OFFSET :offset
         """),
         params

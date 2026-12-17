@@ -13,6 +13,7 @@ from app.api.routes.fare_classes import router as fare_classes_router
 from app.api.routes.aircraft_types import router as aircraft_types_router
 from app.api.routes.aircraft import router as aircraft_router
 from app.api.routes.cabins import router as cabins_router
+from app.api.routes.analytics import router as analytics_router
 
 app = FastAPI(
     title="Airline Booking API",
@@ -30,6 +31,7 @@ app.include_router(fare_classes_router)
 app.include_router(aircraft_types_router)
 app.include_router(aircraft_router)
 app.include_router(cabins_router)
+app.include_router(analytics_router)
 
 @app.get("/health")
 def health():

@@ -90,9 +90,24 @@ def get_fare_class(
 def list_fare_classes(
     db: Session,
     flight_id: int | None = None,
+    search: str | None = None,
+    sort_by: str = "price",
+    sort_order: str = "asc",
     limit: int = 20,
     offset: int = 0
 ) -> FareClassListResponse:
+    sort_columns = {
+        "fare_class_id": "fare_class_id",
+        "fare_code": "fare_code",
+        "fare_name": "fare_name",
+        "price": "price",
+        "quota": "quota"
+    }
+
+    sort_column = sort_columns.get(sort_by)
+    if sort_column is None or sort_order not in ("asc", "desc"):
+        raise HTTPException(status_code=422, detail="Invalid sorting parameters")
+
     filters = []
     params = {
         "limit": limit,
@@ -102,6 +117,12 @@ def list_fare_classes(
     if flight_id is not None:
         filters.append("flight_id = :flight_id")
         params["flight_id"] = flight_id
+
+    if search:
+        filters.append(
+            "(fare_code ILIKE :search OR fare_name ILIKE :search)"
+        )
+        params["search"] = f"%{search}%"
 
     where_clause = (
         "WHERE " + " AND ".join(filters)
@@ -122,7 +143,8 @@ def list_fare_classes(
             SELECT *
             FROM core.fare_classes
             {where_clause}
-            ORDER BY price ASC, fare_class_id ASC
+            ORDER BY {sort_column} {sort_order.upper()} NULLS LAST,
+                     fare_class_id ASC
             LIMIT :limit OFFSET :offset
         """),
         params

@@ -37,19 +37,59 @@ def get_aircraft_type(db, aircraft_type_id: int):
     return dict(result)
 
 
-def list_aircraft_types(db, limit: int, offset: int):
+def list_aircraft_types(
+    db,
+    limit: int,
+    offset: int,
+    search: str | None = None,
+    sort_by: str = "aircraft_type_id",
+    sort_order: str = "asc"
+):
+    sort_columns = {
+        "aircraft_type_id": "aircraft_type_id",
+        "manufacturer": "manufacturer",
+        "model": "model"
+    }
+
+    sort_column = sort_columns[sort_by]
+    sort_direction = "DESC" if sort_order == "desc" else "ASC"
+
+    filters = []
+    params = {
+        "limit": limit,
+        "offset": offset
+    }
+
+    if search:
+        filters.append("""
+            (
+                manufacturer ILIKE :search
+                OR model ILIKE :search
+                OR description ILIKE :search
+            )
+        """)
+        params["search"] = f"%{search}%"
+
+    where_clause = "WHERE " + " AND ".join(filters) if filters else ""
+
     items = db.execute(
-        text("""
+        text(f"""
             SELECT *
             FROM core.aircraft_types
-            ORDER BY aircraft_type_id
+            {where_clause}
+            ORDER BY {sort_column} {sort_direction} NULLS LAST, aircraft_type_id ASC
             LIMIT :limit OFFSET :offset
         """),
-        {"limit": limit, "offset": offset}
+        params
     ).mappings().all()
 
     total = db.execute(
-        text("SELECT COUNT(*) FROM core.aircraft_types")
+        text(f"""
+            SELECT COUNT(*)
+            FROM core.aircraft_types
+            {where_clause}
+        """),
+        params
     ).scalar_one()
 
     return {

@@ -1,3 +1,5 @@
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
@@ -27,11 +29,22 @@ def add_passenger(payload: PassengerCreate, db: Session = Depends(get_db)):
 @router.get("", response_model=PassengerListResponse)
 def list_user_passengers(
     user_id: int = Query(gt=0),
+    search: str | None = Query(default=None, min_length=1, max_length=100),
+    sort_by: Literal["passenger_id", "first_name", "last_name", "birth_date"] = "passenger_id",
+    sort_order: Literal["asc", "desc"] = "asc",
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db)
 ):
-    return list_passengers(db, user_id, limit, offset)
+    return list_passengers(
+        db,
+        user_id,
+        search,
+        sort_by,
+        sort_order,
+        limit,
+        offset
+    )
 
 
 @router.get("/{passenger_id}", response_model=PassengerResponse)
