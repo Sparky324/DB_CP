@@ -13,7 +13,8 @@ from app.schemas.bookings import (
     BookingDetailResponse,
     BookingListResponse,
     TicketResponse,
-    TicketListResponse
+    TicketListResponse,
+    PaymentResponse
 )
 
 _BOOKING_COLUMNS = """
@@ -229,54 +230,43 @@ def list_bookings(
     )
 
 
+
 def cancel_booking(db: Session, booking_id: int) -> BookingResponse:
-    row = db.execute(
-        text(f"""
-            SELECT {_BOOKING_COLUMNS}
-            FROM core.bookings
-            WHERE booking_id = :booking_id
-            FOR UPDATE
-        """),
-        {"booking_id": booking_id}
-    ).mappings().first()
-
-    if row is None:
-        raise HTTPException(status_code=404, detail="Бронирование не найдено")
-
-    if row["status"] in _FINAL_BOOKING_STATUSES:
-        db.rollback()
-        raise HTTPException(
-            status_code=409,
-            detail="Бронирование уже отменено или завершено"
-        )
-
     try:
-        updated = db.execute(
-            text(f"""
-                UPDATE core.bookings
-                SET status = 'cancelled'
-                WHERE booking_id = :booking_id
-                RETURNING {_BOOKING_COLUMNS}
+        row = db.execute(
+            text("""
+                SELECT *
+                FROM core.cancel_booking(:booking_id)
             """),
             {"booking_id": booking_id}
         ).mappings().one()
 
-        db.execute(
-            text("""
-                UPDATE core.tickets
-                SET status = 'cancelled'
-                WHERE booking_id = :booking_id
-                  AND status NOT IN ('cancelled', 'refunded')
-            """),
-            {"booking_id": booking_id}
+        db.commit()
+
+    except SQLAlchemyError as error:
+        db.rollback()
+
+        message = str(error.orig)
+
+        if "does not exist" in message:
+            raise HTTPException(
+                status_code=404,
+                detail="Бронирование не найдено"
+            )
+
+        if "cannot be cancelled" in message:
+            raise HTTPException(
+                status_code=409,
+                detail="Бронирование нельзя отменить в текущем статусе"
+            )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Внутренняя ошибка сервера"
         )
 
-        db.commit()
-    except SQLAlchemyError:
-        db.rollback()
-        raise HTTPException(status_code=500, detail="Внутренняя ошибка сервера")
+    return BookingResponse(**row)
 
-    return BookingResponse(**updated)
 
 
 def get_booking_tickets(db: Session, booking_id: int) -> TicketListResponse:
@@ -306,3 +296,161 @@ def get_booking_tickets(db: Session, booking_id: int) -> TicketListResponse:
         items=[TicketResponse(**row) for row in rows],
         total=len(rows)
     )
+
+
+def pay_booking(db: Session, booking_id: int):
+    try:
+        booking = db.execute(
+            text("""
+                SELECT
+                    booking_id,
+                    status,
+                    total_amount,
+                    currency,
+                    (
+                        expires_at IS NOT NULL
+                        AND expires_at <= CURRENT_TIMESTAMP
+                    ) AS expired
+                FROM core.bookings
+                WHERE booking_id = :booking_id
+                FOR UPDATE
+            """),
+            {"booking_id": booking_id}
+        ).mappings().first()
+
+        if booking is None:
+            raise HTTPException(status_code=404, detail="Бронирование не найдено")
+
+        if booking["status"] != "pending":
+            raise HTTPException(
+                status_code=409,
+                detail="Бронирование не ожидает оплаты"
+            )
+
+        if booking["expired"]:
+            raise HTTPException(
+                status_code=409,
+                detail="Срок действия бронирования истёк"
+            )
+
+        paid_amount = db.execute(
+            text("""
+                SELECT COALESCE(
+                    SUM(
+                        CASE
+                            WHEN payment_type = 'payment' THEN amount
+                            WHEN payment_type = 'refund' THEN -amount
+                            ELSE 0
+                        END
+                    ),
+                    0
+                )
+                FROM core.payments
+                WHERE booking_id = :booking_id
+                  AND status = 'succeeded'
+            """),
+            {"booking_id": booking_id}
+        ).scalar_one()
+
+        amount = booking["total_amount"] - paid_amount
+
+        if amount <= 0:
+            raise HTTPException(
+                status_code=409,
+                detail="Бронирование уже полностью оплачено"
+            )
+
+        payment = db.execute(
+            text("""
+                INSERT INTO core.payments (
+                    booking_id,
+                    payment_type,
+                    status,
+                    amount,
+                    currency,
+                    external_reference,
+                    completed_at
+                )
+                VALUES (
+                    :booking_id,
+                    'payment',
+                    'succeeded',
+                    :amount,
+                    :currency,
+                    :external_reference,
+                    CURRENT_TIMESTAMP
+                )
+                RETURNING
+                    payment_id,
+                    booking_id,
+                    payment_type,
+                    status,
+                    amount,
+                    currency,
+                    external_reference,
+                    created_at,
+                    completed_at
+            """),
+            {
+                "booking_id": booking_id,
+                "amount": amount,
+                "currency": booking["currency"],
+                "external_reference": f"SIM-{secrets.token_urlsafe(18)}"
+            }
+        ).mappings().one()
+
+        db.commit()
+
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Ошибка регистрации платежа")
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Внутренняя ошибка сервера")
+
+    return PaymentResponse(**payment)
+
+
+def confirm_booking(db: Session, booking_id: int) -> BookingResponse:
+    try:
+        row = db.execute(
+            text("""
+                SELECT *
+                FROM core.confirm_booking(:booking_id)
+            """),
+            {"booking_id": booking_id}
+        ).mappings().one()
+
+        db.commit()
+
+    except SQLAlchemyError as error:
+        db.rollback()
+
+        message = str(error.orig).lower()
+
+        if "does not exist" in message:
+            raise HTTPException(
+                status_code=404,
+                detail="Бронирование не найдено"
+            )
+
+        if any(value in message for value in (
+            "not pending",
+            "expired",
+            "no active tickets",
+            "not fully paid"
+        )):
+            raise HTTPException(
+                status_code=409,
+                detail="Невозможно подтвердить бронирование"
+            )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Внутренняя ошибка сервера"
+        )
+
+    return BookingResponse(**row)

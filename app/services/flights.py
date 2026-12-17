@@ -1,10 +1,174 @@
-from datetime import date
-from decimal import Decimal
 
+from datetime import date
+
+from fastapi import HTTPException
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.schemas.flights import FlightListItem, FlightListResponse
+from app.schemas.flights import (
+    FlightCreate,
+    FlightUpdate,
+    FlightResponse,
+    FlightListItem,
+    FlightListResponse
+)
+
+
+def create_flight(db: Session, payload: FlightCreate) -> FlightResponse:
+    query = text("""
+        INSERT INTO core.flights (
+            airline_id,
+            aircraft_id,
+            flight_number,
+            departure_airport_id,
+            arrival_airport_id,
+            scheduled_departure,
+            scheduled_arrival,
+            actual_departure,
+            actual_arrival,
+            status
+        )
+        VALUES (
+            :airline_id,
+            :aircraft_id,
+            :flight_number,
+            :departure_airport_id,
+            :arrival_airport_id,
+            :scheduled_departure,
+            :scheduled_arrival,
+            :actual_departure,
+            :actual_arrival,
+            :status
+        )
+        RETURNING *
+    """)
+
+    try:
+        result = db.execute(query, payload.model_dump()).mappings().one()
+        db.commit()
+        return FlightResponse(**result)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Flight conflicts with database constraints"
+        )
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Database error"
+        )
+
+
+def get_flight(db: Session, flight_id: int) -> FlightResponse:
+    result = db.execute(
+        text("""
+            SELECT *
+            FROM core.flights
+            WHERE flight_id = :flight_id
+        """),
+        {"flight_id": flight_id}
+    ).mappings().first()
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Flight not found")
+
+    return FlightResponse(**result)
+
+
+def update_flight(
+    db: Session,
+    flight_id: int,
+    payload: FlightUpdate
+) -> FlightResponse:
+    values = payload.model_dump(exclude_unset=True)
+
+    if not values:
+        raise HTTPException(status_code=400, detail="No fields to update")
+
+    allowed_fields = {
+        "airline_id",
+        "aircraft_id",
+        "flight_number",
+        "departure_airport_id",
+        "arrival_airport_id",
+        "scheduled_departure",
+        "scheduled_arrival",
+        "actual_departure",
+        "actual_arrival",
+        "status"
+    }
+
+    if not set(values).issubset(allowed_fields):
+        raise HTTPException(status_code=400, detail="Invalid fields")
+
+    assignments = ", ".join(
+        f"{field} = :{field}"
+        for field in values
+    )
+
+    values["flight_id"] = flight_id
+
+    query = text(f"""
+        UPDATE core.flights
+        SET {assignments}
+        WHERE flight_id = :flight_id
+        RETURNING *
+    """)
+
+    try:
+        result = db.execute(query, values).mappings().first()
+
+        if result is None:
+            db.rollback()
+            raise HTTPException(status_code=404, detail="Flight not found")
+
+        db.commit()
+        return FlightResponse(**result)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Flight conflicts with database constraints"
+        )
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Database error"
+        )
+
+
+def delete_flight(db: Session, flight_id: int) -> None:
+    try:
+        result = db.execute(
+            text("""
+                DELETE FROM core.flights
+                WHERE flight_id = :flight_id
+                RETURNING flight_id
+            """),
+            {"flight_id": flight_id}
+        ).first()
+
+        if result is None:
+            db.rollback()
+            raise HTTPException(status_code=404, detail="Flight not found")
+
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete flight because it is referenced by other records"
+        )
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Database error"
+        )
 
 
 def get_flights(
