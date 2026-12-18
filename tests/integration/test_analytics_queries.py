@@ -1,4 +1,3 @@
-import re
 from datetime import date, datetime, timedelta, timezone
 from itertools import product
 from pathlib import Path
@@ -12,18 +11,28 @@ from sqlalchemy import text
 ANALYTICS_SQL = (
     Path(__file__).resolve().parents[2] / "db" / "analytics_queries.sql"
 )
+QUERY_IDS = (
+    "Q01",
+    "Q02",
+    "Q03",
+    "Q04",
+    "Q05",
+    "Q06",
+    "Q07",
+    "Q08",
+    "R01",
+    "R02",
+)
 
 
 def _read_queries():
     content = ANALYTICS_SQL.read_text(encoding="utf-8")
-    sections = re.split(
-        r"(?m)^-- (?:Query|Report): ([QR]\d{2}) - .+$",
-        content,
-    )
-    return {
-        sections[index]: sections[index + 1].strip()
-        for index in range(1, len(sections), 2)
-    }
+    queries = [query.strip() for query in content.split(";") if query.strip()]
+    if len(queries) != len(QUERY_IDS):
+        raise AssertionError(
+            f"Expected {len(QUERY_IDS)} analytics queries, found {len(queries)}"
+        )
+    return dict(zip(QUERY_IDS, queries, strict=True))
 
 
 QUERIES = _read_queries()

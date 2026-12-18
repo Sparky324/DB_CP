@@ -1,4 +1,3 @@
--- Query: Q01 - Flight load and capacity
 WITH aircraft_capacity AS (
     SELECT
         aircraft_id,
@@ -64,7 +63,6 @@ LEFT OUTER JOIN flight_sales AS sales
 WHERE f.status <> 'cancelled'
 ORDER BY f.scheduled_departure, f.flight_id;
 
--- Query: Q02 - Route activity by airline
 SELECT
     airline.airline_id,
     airline.name AS airline_name,
@@ -97,7 +95,6 @@ HAVING COUNT(DISTINCT t.ticket_id)
     FILTER (WHERE b.booking_id IS NOT NULL) > 0
 ORDER BY airline.name, departure.iata_code, arrival.iata_code;
 
--- Query: Q03 - Monthly payment and refund trends by currency
 WITH monthly_cashflow AS (
     SELECT
         p.currency,
@@ -131,7 +128,6 @@ SELECT
 FROM monthly_cashflow
 ORDER BY currency, payment_month;
 
--- Query: Q04 - Above-average route ticket value by airline and currency
 WITH route_revenue AS (
     SELECT
         airline.airline_id,
@@ -190,7 +186,6 @@ WHERE route.route_ticket_value >= (
 )
 ORDER BY route.airline_name, route.currency, route.revenue_rank;
 
--- Query: Q05 - Monthly booking activity and running totals
 WITH monthly_bookings AS (
     SELECT
         DATE_TRUNC('month', b.created_at)::DATE AS booking_month,
@@ -224,7 +219,6 @@ SELECT
 FROM monthly_bookings
 ORDER BY currency, booking_status, booking_month;
 
--- Query: Q06 - Flights without active ticket bookings
 SELECT
     f.flight_id,
     f.flight_number,
@@ -252,7 +246,6 @@ WHERE f.status <> 'cancelled'
   )
 ORDER BY f.scheduled_departure, f.flight_id;
 
--- Query: Q07 - Customers with repeat completed bookings
 WITH ticketed_bookings AS (
     SELECT
         b.booking_id,
@@ -282,7 +275,6 @@ GROUP BY u.user_id, u.full_name, tb.currency
 HAVING COUNT(tb.booking_id) > 1
 ORDER BY completed_booking_count DESC, u.user_id, tb.currency;
 
--- Query: Q08 - Fare-class sales mix by flight
 SELECT
     f.flight_id,
     f.flight_number,
@@ -318,7 +310,6 @@ HAVING COUNT(DISTINCT t.ticket_id)
     FILTER (WHERE b.booking_id IS NOT NULL) > 0
 ORDER BY airline.name, f.scheduled_departure, fare.fare_code, b.currency;
 
--- Report: R01 - Flight occupancy and airline efficiency
 WITH aircraft_capacity AS (
     SELECT
         aircraft_id,
@@ -403,7 +394,6 @@ SELECT
 FROM ranked_flights
 ORDER BY airline_name, airline_load_rank, scheduled_departure, flight_id;
 
--- Report: R02 - Airline financial performance by month and currency
 WITH booking_airline_value AS (
     SELECT
         b.booking_id,
