@@ -75,4 +75,9 @@ class PaymentResponse(BaseModel):
     external_reference: str | None
     created_at: datetime
     completed_at: datetime | None
+
+
+class PaymentConfirmationResponse(BaseModel):
+    payment: PaymentResponse
+    booking: BookingResponse
     

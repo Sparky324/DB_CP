@@ -67,6 +67,7 @@ def _unused_code(connection, table, column, length):
         for row in connection.execute(
             f"SELECT {column} AS code FROM core.{table}"
         ).fetchall()
+        if row["code"] is not None
     }
     for letters in product(ascii_uppercase, repeat=length):
         candidate = "".join(letters)

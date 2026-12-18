@@ -24,10 +24,10 @@ def create_user(db_session):
     return result.scalar_one()
 
 
-def test_delete_user_sets_passenger_user_id_null(db_session):
-    user_id = create_user(db_session)
+def test_delete_user_sets_passenger_user_id_null(owner_db_session):
+    user_id = create_user(owner_db_session)
 
-    result = db_session.execute(
+    result = owner_db_session.execute(
         text("""
             INSERT INTO core.passengers
                 (user_id, first_name, last_name, birth_date,
@@ -42,12 +42,12 @@ def test_delete_user_sets_passenger_user_id_null(db_session):
 
     passenger_id = result.scalar_one()
 
-    db_session.execute(
+    owner_db_session.execute(
         text("DELETE FROM core.users WHERE user_id = :user_id"),
         {"user_id": user_id}
     )
 
-    result = db_session.execute(
+    result = owner_db_session.execute(
         text("""
             SELECT user_id
             FROM core.passengers
@@ -59,8 +59,8 @@ def test_delete_user_sets_passenger_user_id_null(db_session):
     assert result.scalar_one() is None
 
 
-def test_delete_import_batch_cascades_to_errors(db_session):
-    result = db_session.execute(
+def test_delete_import_batch_cascades_to_errors(owner_db_session):
+    result = owner_db_session.execute(
         text("""
             INSERT INTO staging.import_batches (source_name)
             VALUES ('test_import')
@@ -70,7 +70,7 @@ def test_delete_import_batch_cascades_to_errors(db_session):
 
     batch_id = result.scalar_one()
 
-    db_session.execute(
+    owner_db_session.execute(
         text("""
             INSERT INTO staging.import_errors
                 (batch_id, row_number, error_message)
@@ -80,7 +80,7 @@ def test_delete_import_batch_cascades_to_errors(db_session):
         {"batch_id": batch_id}
     )
 
-    db_session.execute(
+    owner_db_session.execute(
         text("""
             DELETE FROM staging.import_batches
             WHERE batch_id = :batch_id
@@ -88,7 +88,7 @@ def test_delete_import_batch_cascades_to_errors(db_session):
         {"batch_id": batch_id}
     )
 
-    result = db_session.execute(
+    result = owner_db_session.execute(
         text("""
             SELECT COUNT(*)
             FROM staging.import_errors

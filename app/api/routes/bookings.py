@@ -10,7 +10,8 @@ from app.schemas.bookings import (
     BookingDetailResponse,
     BookingListResponse,
     TicketListResponse,
-    PaymentResponse
+    PaymentResponse,
+    PaymentConfirmationResponse
 )
 from app.services.bookings import (
     create_booking,
@@ -19,7 +20,8 @@ from app.services.bookings import (
     cancel_booking,
     get_booking_tickets,
     pay_booking,
-    confirm_booking
+    confirm_booking,
+    pay_and_confirm_booking
 )
 
 router = APIRouter(prefix="/api/bookings", tags=["Bookings"])
@@ -76,6 +78,18 @@ def list_booking_tickets(booking_id: int = Path(gt=0), db: Session = Depends(get
 @router.post("/{booking_id}/pay", response_model=PaymentResponse, status_code=201)
 def pay_user_booking(booking_id: int = Path(gt=0), db: Session = Depends(get_db)):
     return pay_booking(db, booking_id)
+
+
+@router.post(
+    "/{booking_id}/pay-and-confirm",
+    response_model=PaymentConfirmationResponse,
+    status_code=201
+)
+def pay_and_confirm_user_booking(
+    booking_id: int = Path(gt=0),
+    db: Session = Depends(get_db)
+):
+    return pay_and_confirm_booking(db, booking_id)
 
 
 @router.post("/{booking_id}/confirm", response_model=BookingResponse)
