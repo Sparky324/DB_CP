@@ -1,201 +1,313 @@
 # Airline Booking API
 
-REST API для системы бронирования авиабилетов. Проект разработан на FastAPI с использованием PostgreSQL и SQLAlchemy.
+REST API системы бронирования авиабилетов: каталог рейсов и флота, пользователи и пассажиры,
+бронирование с контролем квот, оплата и выпуск билетов, аналитика и аудит.
+Курсовой проект по базам данных.
 
 ## Технологический стек
 
-- Python 3.12
-- FastAPI
-- PostgreSQL 16
-- SQLAlchemy
-- Psycopg
-- Docker и Docker Compose
-- Pytest
+| Технология | Назначение |
+|---|---|
+| Python 3.12 | Язык приложения |
+| FastAPI + Pydantic v2 | REST API, валидация, автодокументация (Swagger) |
+| PostgreSQL 16 | Реляционная СУБД |
+| SQLAlchemy 2.0 + psycopg 3 | Доступ к БД (параметризованный SQL, транзакции) |
+| Docker / Docker Compose | Контейнеризация и оркестрация |
+| pytest + httpx | API- и интеграционные тесты |
+| GitHub Actions | CI: автоматический прогон тестов на каждый PR |
 
 ## Возможности
 
-- Управление пользователями.
-- Управление пассажирами.
-- Работа с авиакомпаниями и аэропортами.
-- Просмотр информации о рейсах.
-- Создание и просмотр бронирований.
-- Получение списка билетов.
-- Оплата бронирования.
-- Подтверждение и отмена бронирования.
-- Проверка доступности мест.
-- Учёт платежей и аудит изменений.
-- Пакетный импорт данных об аэропортах.
-- Аналитические представления и SQL-отчёты базы данных.
+- **Пользователи и пассажиры**: регистрация, CRUD пассажиров, уникальность документов,
+  хеширование паролей (PBKDF2, стандартная библиотека).
+- **Каталог и флот**: авиакомпании, аэропорты, типы самолётов, борта, салоны, рейсы,
+  тарифные классы — полный CRUD с поиском, сортировкой и пагинацией.
+- **Бронирование**: создание с проверкой квот тарифа и занятости мест, просмотр,
+  отмена (освобождает места и квоты), список билетов.
+- **Оплата**: pay, confirm, pay-and-confirm; подтверждение и выпуск билетов
+  выполняются функциями БД в одной транзакции.
+- **Аналитика**: загрузка рейсов, популярность маршрутов, выручка авиакомпаний,
+  помесячный финансовый отчёт (материализованное представление), статистика бронирований.
+- **Аудит**: триггеры фиксируют INSERT/UPDATE/DELETE ключевых сущностей в audit.audit_log.
+- **Импорт и генерация данных**: пакетный импорт через staging, масштабируемая генерация
+  до 100 000+ бронирований с точечной очисткой.
+- **Безопасность БД**: роли owner / app_user, принцип наименьших привилегий (V010).
+
+## ER-диаграмма
+
+```mermaid
+erDiagram
+    %% ===== core: справочники и флот =====
+    airlines ||--o{ aircraft : "владеет"
+    aircraft_types ||--o{ aircraft : "тип"
+    aircraft ||--o{ cabins : "содержит"
+    aircraft ||--o{ flights : "выполняет"
+    airports ||--o{ flights : "вылет"
+    airports ||--o{ flights : "прилёт"
+    flights ||--o{ fare_classes : "тарифы"
+    cabins ||--o{ fare_classes : "салон"
+
+    %% ===== core: пользователи и бронирование =====
+    users ||--o{ passengers : "профили"
+    users ||--o{ bookings : "создаёт"
+    bookings ||--o{ tickets : "включает"
+    flights ||--o{ tickets : "рейс"
+    passengers ||--o{ tickets : "пассажир"
+    fare_classes ||--o{ tickets : "тариф"
+    bookings ||--o{ payments : "платежи"
+    tickets ||--o| boarding_passes : "талон"
+
+    %% ===== staging / seed =====
+    import_batches ||--o{ import_errors : "ошибки"
+    generation_batches ||--o{ generation_records : "записи"
+
+    airlines {
+        bigint airline_id PK
+        char iata_code UK
+        char icao_code UK
+        varchar name
+        varchar country
+    }
+    airports {
+        bigint airport_id PK
+        char iata_code UK
+        char icao_code UK
+        varchar name
+        varchar city
+        varchar country
+        varchar timezone
+    }
+    aircraft_types {
+        bigint aircraft_type_id PK
+        varchar manufacturer
+        varchar model
+        text description
+    }
+    aircraft {
+        bigint aircraft_id PK
+        bigint airline_id FK
+        bigint aircraft_type_id FK
+        varchar registration UK
+        smallint manufacture_year
+        varchar status
+    }
+    cabins {
+        bigint cabin_id PK
+        bigint aircraft_id FK
+        varchar cabin_code
+        varchar cabin_name
+        integer seat_count
+    }
+    flights {
+        bigint flight_id PK
+        bigint airline_id FK
+        bigint aircraft_id FK
+        varchar flight_number
+        bigint departure_airport_id FK
+        bigint arrival_airport_id FK
+        timestamptz scheduled_departure
+        timestamptz scheduled_arrival
+        timestamptz actual_departure
+        timestamptz actual_arrival
+        varchar status
+    }
+    fare_classes {
+        bigint fare_class_id PK
+        bigint flight_id FK
+        bigint aircraft_id FK
+        bigint cabin_id FK
+        varchar fare_code
+        varchar fare_name
+        numeric price
+        integer quota
+    }
+    users {
+        bigint user_id PK
+        varchar email UK
+        varchar password_hash
+        varchar full_name
+        varchar phone
+        timestamptz created_at
+        varchar status
+    }
+    passengers {
+        bigint passenger_id PK
+        bigint user_id FK
+        varchar first_name
+        varchar last_name
+        date birth_date
+        varchar document_type
+        varchar document_number
+        varchar issuing_country
+    }
+    bookings {
+        bigint booking_id PK
+        bigint user_id FK
+        varchar booking_reference UK
+        varchar status
+        timestamptz created_at
+        timestamptz expires_at
+        numeric total_amount
+        char currency
+    }
+    tickets {
+        bigint ticket_id PK
+        bigint booking_id FK
+        bigint flight_id FK
+        bigint passenger_id FK
+        bigint fare_class_id FK
+        varchar seat_number
+        numeric price
+        varchar status
+        timestamptz issued_at
+    }
+    payments {
+        bigint payment_id PK
+        bigint booking_id FK
+        varchar payment_type
+        varchar status
+        numeric amount
+        char currency
+        varchar external_reference UK
+        timestamptz created_at
+        timestamptz completed_at
+    }
+    boarding_passes {
+        bigint boarding_pass_id PK
+        bigint ticket_id FK
+        varchar boarding_group
+        varchar gate
+        timestamptz issued_at
+        varchar status
+    }
+    audit_log {
+        bigint audit_id PK
+        varchar schema_name
+        varchar table_name
+        bigint record_id
+        varchar operation
+        jsonb old_data
+        jsonb new_data
+        timestamptz changed_at
+        varchar changed_by
+    }
+    import_batches {
+        bigint batch_id PK
+        varchar source_name
+        varchar status
+        timestamptz started_at
+        timestamptz finished_at
+        integer total_rows
+        integer successful_rows
+        integer failed_rows
+    }
+    import_errors {
+        bigint error_id PK
+        bigint batch_id FK
+        integer row_number
+        text error_message
+        jsonb raw_data
+        timestamptz created_at
+    }
+    generation_batches {
+        bigint batch_id PK
+        varchar batch_key UK
+        bigint random_seed
+        bigint requested_count
+        timestamptz created_at
+    }
+    generation_records {
+        bigint batch_id PK
+        varchar table_name PK
+        bigint record_id PK
+    }
+```
+
+Ключевые ограничения: уникальность документа пассажира
+(document_type, document_number, issuing_country); уникальный билет
+(booking_id, flight_id, passenger_id); частичный уникальный индекс
+(flight_id, seat_number) для активных билетов; CHECK-constraints на статусы,
+цены, квоты и расписание. Составные FK гарантируют, что тариф и салон относятся
+к тому же борту, что и рейс.
+
+## Схемы базы данных
+
+| Схема | Таблицы | Назначение |
+|---|---|---|
+| core | 13 таблиц | Бизнес-сущности: флот, рейсы, тарифы, пользователи, бронирования, билеты, платежи, посадочные |
+| audit | audit_log | Журнал изменений (триггеры на bookings, tickets, payments, boarding_passes, flights) |
+| staging | import_batches, import_errors | Пакетный импорт данных |
+| seed | generation_batches, generation_records | Учёт строк, созданных масштабируемой генерацией (для точечной очистки) |
+
+### Миграции (db/migrations/)
+
+| Файл | Содержимое |
+|---|---|
+| V001__init.sql | Схемы, 13 таблиц core + audit + staging, индексы, права |
+| V002__grant_staging_delete.sql | Право DELETE на staging для app_user |
+| V003__database_logic.sql | Функции confirm_booking, cancel_booking; триггеры контроля квот и пересчёта суммы; представления v_booking_details, v_flight_availability |
+| V004__audit_triggers.sql | Триггеры аудита изменений |
+| V005__staging_import.sql | Логика пакетного импорта |
+| V006__analytics_views.sql | Аналитические представления |
+| V007__generation_tracking.sql | Схема seed для учёта генерации |
+| V008__analytics_materialized_view.sql | Материализованный финансовый отчёт (авиакомпания × месяц × валюта) |
+| V009__performance_indexes.sql | Индексы производительности |
+| V010__least_privilege_app_user.sql | Ограничение прав app_user |
+
+### Роли БД
+
+| Роль | Назначение |
+|---|---|
+| postgres | Администратор: создание БД и ролей |
+| owner | Владелец объектов, миграции, генерация данных, refresh MV |
+| app_user | Приложение: только необходимые операции (наименьшие привилегии) |
 
 ## Структура проекта
 
 ```text
 DB_CP/
 ├── app/
-│   ├── api/
-│   │   └── routes/
-│   ├── schemas/
-│   ├── services/
-│   ├── config.py
-│   ├── db.py
-│   └── main.py
+│   ├── api/routes/        # 11 роутеров: airlines, airports, aircraft_types,
+│   │                      # aircraft, cabins, flights, fare_classes,
+│   │                      # users, passengers, bookings, analytics
+│   ├── schemas/           # Pydantic-схемы (валидация запросов/ответов)
+│   ├── services/          # Бизнес-логика: параметризованный SQL, транзакции
+│   ├── config.py          # Настройки из .env (pydantic-settings)
+│   ├── db.py              # Engine + сессии, зависимость get_db
+│   └── main.py            # Точка входа, подключение роутеров, /health
 ├── db/
-│   ├── init/
-│   └── migrations/
-├── docs/
-│   └── database/
+│   ├── init/001_roles.sh  # Создание ролей при старте контейнера БД
+│   ├── migrations/        # V001–V010
+│   └── analytics_queries.sql
+├── docs/                  # Документация (см. ниже)
 ├── scripts/
-│   ├── migrate.py
-│   └── seed_data.py
+│   ├── migrate.py         # Применение миграций (роль owner)
+│   ├── seed_data.py       # seed / generate / cleanup
+│   ├── refresh_analytics.py
+│   └── performance.py     # Замеры производительности
 ├── tests/
-│   ├── api/
-│   └── integration/
-├── .github/
-│   └── workflows/
+│   ├── api/               # API-тесты (TestClient)
+│   ├── integration/       # Схема, constraints, триггеры, аналитика, конкурентность
+│   └── conftest.py        # Фикстуры: client, db_session и др.
+├── .github/workflows/ci.yml
 ├── Dockerfile
 ├── docker-compose.yml
 └── requirements.txt
 ```
 
-## Запуск проекта через Docker
-
-Для запуска необходимы установленные Docker и Docker Compose.
-
-Клонировать репозиторий:
+## Быстрый старт (Docker Compose)
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Sparky324/DB_CP.git
 cd DB_CP
 cp .env.example .env
-```
-
-Перед запуском проверьте значения в `.env` и замените демонстрационные пароли.
-
-Собрать и запустить контейнеры:
-
-```bash
 docker compose up --build
 ```
 
-В проекте используются три основных сервиса:
+Сервисы: db (PostgreSQL 16) → migrate (применяет V001–V010) → app (FastAPI, порт 8000).
+Контейнер приложения запускается без OWNER_DATABASE_URL — только права app_user.
 
-- `db` — PostgreSQL.
-- `migrate` — применение миграций базы данных.
-- `app` — FastAPI-приложение.
-
-Для повторного применения миграций:
-
-```bash
-docker compose run --rm migrate
-```
-
-Остановка контейнеров:
-
-```bash
-docker compose down
-```
-
-Остановка с удалением томов базы данных:
-
-```bash
-docker compose down -v
-```
-
-**Внимание:** команда с `-v` удаляет сохранённые данные PostgreSQL.
-
-## API
-
-После запуска приложения доступны:
-
-| Ресурс | Адрес |
-|---|---|
-| Swagger UI | http://localhost:8000/docs |
-| OpenAPI | http://localhost:8000/openapi.json |
-| Проверка приложения | http://localhost:8000/health |
-| Проверка БД | http://localhost:8000/health/db |
-
-Документация API формируется автоматически на основе OpenAPI.
-
-## Основной сценарий бронирования
-
-1. Создать пользователя.
-2. Создать пассажира для пользователя.
-3. Выбрать доступный рейс и тариф.
-4. Создать бронирование.
-5. Выполнить оплату.
-6. Подтвердить бронирование.
-7. Получить информацию о бронировании и выпущенных билетах.
-
-После создания бронирование получает статус `pending`. После успешной оплаты и подтверждения оно переходит в статус `confirmed`, а билеты получают статус `issued`.
-
-Также предусмотрена возможность отмены бронирования.
-
-## База данных
-
-Используется PostgreSQL 16.
-
-База данных разделена на основные схемы и схему учёта генерации:
-
-- `core` — основные сущности системы бронирования.
-- `audit` — журнал изменений.
-- `staging` — промежуточные данные для пакетного импорта.
-- `seed` — внутренний журнал строк, созданных масштабируемой генерацией.
-
-Миграции расположены в `db/migrations` и применяются последовательно:
-
-- `V001__init.sql` — создание основной структуры БД.
-- `V002__grant_staging_delete.sql` — дополнительные права для staging.
-- `V003__database_logic.sql` — функции, триггеры и представления.
-- `V004__audit_triggers.sql` — аудит изменений.
-- `V005__staging_import.sql` — пакетный импорт данных.
-- `V006__analytics_views.sql` — аналитические представления.
-- `V007__generation_tracking.sql` — учёт записей масштабируемой генерации.
-- `V008__analytics_materialized_view.sql` — материализованный финансовый отчёт
-  по авиакомпаниям, месяцам и валютам.
-
-Самостоятельные аналитические SQL-запросы и два комплексных отчёта находятся
-в `db/analytics_queries.sql`; пояснения и правила расчётов — в
-`docs/analytics_queries.md`. Подробности материализованного отчёта и его
-обновления описаны там же. Для обновления используйте `scripts/refresh_analytics.py`;
-приложение получает только доступ на чтение.
-
-Для работы с базой используются отдельные роли:
-
-- `postgres` — администратор PostgreSQL.
-- `owner` — владелец объектов базы данных и исполнитель миграций.
-- `app_user` — пользователь приложения с ограниченными правами.
-
-### Тестовые данные
-
-Скрипт `scripts/seed_data.py` использует `OWNER_DATABASE_URL`, как и миграции.
-Он не меняет бизнес-логику и не очищает существующие данные.
-
-Начальное наполнение (повторный запуск безопасен и не дублирует строки):
-
-```bash
-python scripts/seed_data.py --mode seed
-```
-
-Создание 100 000 бронирований с пассажирами, билетами и успешными платежами:
-
-```bash
-python scripts/seed_data.py --mode generate --count 100000 --seed 20261217
-```
-
-`--count` задаёт число бронирований; `--batch-size` задаёт число записей в
-одной пакетной транзакции. При необходимости можно очистить все данные,
-созданные режимом генерации, либо только один пакет:
-
-```bash
-python scripts/seed_data.py --mode cleanup
-python scripts/seed_data.py --mode cleanup --batch-key scale-20261217-100000
-```
-
-Очистка использует точный список созданных идентификаторов в схеме `seed` и
-не удаляет начальный seed, справочники или пользовательские строки. Также
-удаляется аудит изменений удаляемых сгенерированных строк.
-
-Те же режимы доступны через Docker Compose после применения миграций:
+Тестовые данные (сервис seed, профиль data-tools):
 
 ```bash
 docker compose run --rm seed
@@ -203,108 +315,153 @@ docker compose run --rm seed --mode generate --count 100000 --seed 20261217
 docker compose run --rm seed --mode cleanup
 ```
 
-Для локального запуска Python URL `OWNER_DATABASE_URL` должен указывать на
-адрес PostgreSQL, доступный с хоста (например, `localhost` при опубликованном
-порту Docker); внутри Compose используется адрес сервиса `db`.
-
-### Исследование производительности
-
-Для воспроизводимого сравнения индексов из V009 используйте отдельный
-измерительный сценарий. Он применяет миграции и масштабируемый seed в
-одноразовой БД, создаёт одинаковые клоны «до/после», измеряет планы SELECT
-и запись, а затем удаляет только созданные им БД. Настроенная рабочая БД
-не меняется. Нужны PostgreSQL `POSTGRES_USER` с правом `CREATEDB`/superuser
-и `OWNER_DATABASE_URL`:
+Остановка:
 
 ```bash
-docker compose run --rm --user "$(id -u):$(id -g)" -v .:/app migrate \
-  python scripts/performance.py --count 100000 --seed 20261217 --repeats 5
+docker compose down
+docker compose down -v
 ```
 
-Сценарий требует не менее 100 000 генерируемых бронирований и минимум три
-замера. Реальные планы и результаты сохраняются в
-[`docs/performance.md`](docs/performance.md).
-
-Обновить финансовое материализованное представление можно от имени `owner`:
-```bash
-python scripts/refresh_analytics.py
-python scripts/refresh_analytics.py --concurrently
-```
-
-Для запуска из Docker Compose используйте отдельный одноразовый контейнер
-мигратора, а не контейнер приложения:
-
-```bash
-docker compose run --rm migrate python scripts/refresh_analytics.py
-docker compose run --rm migrate python scripts/refresh_analytics.py --concurrently
-```
-
-## Запуск тестов
-
-Установить зависимости:
+## Локальный запуск (для разработки)
 
 ```bash
 pip install -r requirements.txt
+python scripts/migrate.py
+uvicorn app.main:app --reload
 ```
 
-Локально тестовая база создаётся отдельно от основной `airline_db`:
+## API
+
+| Ресурс | Адрес |
+|---|---|
+| Swagger UI | http://localhost:8000/docs |
+| OpenAPI | http://localhost:8000/openapi.json |
+| Health | http://localhost:8000/health |
+| Health БД | http://localhost:8000/health/db |
+
+### Пользователи и пассажиры
+
+| Метод | Путь | Описание |
+|---|---|---|
+| POST | /api/users | Регистрация (201) |
+| GET | /api/users/{user_id} | Информация о пользователе |
+| POST | /api/passengers | Добавить пассажира (201) |
+| GET | /api/passengers?user_id= | Список: поиск, сортировка, пагинация |
+| GET | /api/passengers/{id} | Пассажир |
+| PUT | /api/passengers/{id} | Частичное обновление |
+| DELETE | /api/passengers/{id} | Удаление (204; 409, если есть билеты) |
+
+### Бронирования, оплата, билеты
+
+| Метод | Путь | Описание |
+|---|---|---|
+| POST | /api/bookings | Создать бронирование (201, статус pending) |
+| GET | /api/bookings?user_id= | Список: фильтр по статусу, сортировка, пагинация |
+| GET | /api/bookings/{id} | Детали + билеты |
+| GET | /api/bookings/{id}/tickets | Билеты бронирования |
+| POST | /api/bookings/{id}/pay | Зарегистрировать оплату (201) |
+| POST | /api/bookings/{id}/confirm | Подтвердить (функция БД, билеты → issued) |
+| POST | /api/bookings/{id}/pay-and-confirm | Оплата + подтверждение одной операцией (201) |
+| POST | /api/bookings/{id}/cancel | Отменить (билеты → cancelled, места освобождаются) |
+
+### Каталог и флот (CRUD + поиск/сортировка/пагинация)
+
+/api/airlines, /api/airports, /api/aircraft-types, /api/aircraft,
+/api/cabins, /api/flights, /api/fare-classes
+
+- GET "" — список (фильтры: маршрут, дата, статус рейса; airline_id / aircraft_id / flight_id)
+- POST "" — создать (201)
+- GET /{id} — получить
+- PATCH /{id} — обновить
+- DELETE /{id} — удалить
+
+### Аналитика (/api/analytics)
+
+| Путь | Отчёт |
+|---|---|
+| GET /flight-load | Загрузка рейсов (продано/доступно мест) |
+| GET /routes | Популярность маршрутов |
+| GET /airline-revenue | Выручка авиакомпаний по валютам |
+| GET /airline-monthly-financials | Помесячный финансовый отчёт (материализованное представление) |
+| GET /booking-statistics | Статистика бронирований по дням/статусам/валютам |
+
+Все отчёты поддерживают фильтры, сортировку и пагинацию.
+Обновление MV: python scripts/refresh_analytics.py [--concurrently] (роль owner).
+
+### Коды ошибок (по docs/api_contracts.md)
+
+| Код | Значение |
+|---|---|
+| 422 | Невалидные входные данные |
+| 404 | Ресурс не найден |
+| 409 | Конфликт бизнес-правил (дубликат, квота, повторная отмена) |
+| 5xx | Внутренние ошибки; SQL-детали клиенту не передаются |
+
+## Основной сценарий бронирования
+
+```text
+1. POST /api/users                     → регистрация
+2. POST /api/passengers                → добавить пассажира
+3. GET  /api/flights                   → найти рейс и тариф
+4. POST /api/bookings                  → бронирование (pending)
+5. POST /api/bookings/{id}/pay         → оплата
+6. POST /api/bookings/{id}/confirm     → confirmed, билеты issued
+   (или шаги 5–6 одной операцией: /pay-and-confirm)
+7. GET  /api/bookings/{id}/tickets     → билеты
+```
+
+Отмена (/cancel) переводит бронирование и билеты в cancelled
+и освобождает квоту тарифа и места на рейсе.
+
+## Тестирование
 
 ```bash
-docker compose exec -T db sh -c 'createdb -U "$POSTGRES_USER" -O "$OWNER_DB_USER" airline_test'
-docker compose run --rm \
-  -e OWNER_DATABASE_URL=postgresql+psycopg://owner:change_owner_password@db:5432/airline_test \
-  migrate
+pip install -r requirements.txt
+python -m pytest -v
 ```
 
-Для запуска тестов с хоста укажите тестовую БД и owner-подключение к ней:
+| Каталог | Что проверяет |
+|---|---|
+| tests/api/ | Эндпоинты через TestClient: каталог, бронирования, оплаты, тарифы, аналитика, полный сценарий бронирования |
+| tests/integration/ | Схема и ограничения БД, референциальные действия, триггеры, аналитические запросы и MV, конкурентные сценарии |
+| tests/ (корень) | Health-check, конфигурация БД, seed-скрипт |
 
-```bash
-export OWNER_DATABASE_URL=postgresql://owner:change_owner_password@localhost:5432/airline_test
-TEST_DATABASE_URL=postgresql+psycopg://app_user:change_app_password@localhost:5432/airline_test \
-  python -m pytest -v
-```
+Для интеграционных тестов нужна тестовая БД PostgreSQL (TEST_DATABASE_URL).
 
-`TEST_DATABASE_URL` по умолчанию в `.env.example` направлен в `airline_test`.
-Перед запуском тестов конфигурация проверяет, что имя БД отличается от
-`DATABASE_URL`; при совпадении тесты не стартуют. Не направляйте тесты на БД с
-ценными данными. Проверки аудита и ссылочных действий используют
-`OWNER_DATABASE_URL`, но только после проверки, что он указывает на ту же
-тестовую БД; запросы приложения по-прежнему выполняются как `app_user`.
-Для чистого повторного тестового окружения удаляйте только
-отдельную БД `airline_test`, никогда не удаляйте основной том через `docker compose down -v`.
+## CI/CD
 
-В CI `airline_test` используется только для миграций и тестов, а `DATABASE_URL`
-указывает на отдельную `airline_db`. Это сохраняет ту же проверку разделения,
-что и при локальном запуске.
+Workflow .github/workflows/ci.yml запускается на push в main и на каждый PR в main:
 
-## CI
+1. Поднимается PostgreSQL 16 (service container).
+2. Создаются роли owner и app_user, применяются миграции.
+3. Устанавливаются зависимости, прогоняется pytest.
 
-В проекте используется GitHub Actions.
-
-Workflow расположен в `.github/workflows/ci.yml`.
-
-При отправке изменений в `main` и создании Pull Request выполняются:
-
-1. Подготовка окружения Python.
-2. Запуск PostgreSQL.
-3. Создание необходимых ролей БД.
-4. Применение миграций.
-5. Проверка структуры приложения.
-6. Запуск автоматических тестов.
-
-Слияние изменений в основную ветку защищено обязательной проверкой CI.
+Ветка main защищена: прямые пуши запрещены, слияние — только через Pull Request
+с зелёным CI и ревью. Рабочий процесс: feature/*-ветка → PR → проверки → merge.
 
 ## Документация
 
-Дополнительные материалы проекта находятся в каталоге `docs/`:
+| Файл | Содержание |
+|---|---|
+| docs/api_contracts.md | Контракты REST API и правила кодов ошибок |
+| docs/architecture.md | Архитектура системы |
+| docs/components.md | Компоненты S1–S13 |
+| docs/schema-mapping.md | Соответствие схемы БД |
+| docs/transactions.md | Транзакционная логика |
+| docs/analytics_queries.md | SQL-отчёты и материализованное представление |
+| docs/performance.md | Индексы, EXPLAIN ANALYZE, замеры |
+| docs/tech_stack.md | Обоснование технологий |
 
-- архитектура приложения;
-- описание компонентов;
-- контракты API;
-- соответствие схемы базы данных;
-- описание транзакций;
-- технологический стек.
+## Команда (3 человека)
 
-## Назначение проекта
+| Участник | Зона ответственности |
+|---|---|
+| Егор Епифанов (@Sparky324) | Архитектура, каталог и флот, CI/CD, аналитика, миграции, производительность |
+| Ирина (@IrinaByck) | Пользователи, пассажиры, бронирования, билеты, отмена |
+| Андрей | Бизнес-логика БД: функции, триггеры, аудит, пакетный импорт |
 
-Проект разработан в рамках курсовой работы и демонстрирует разработку реляционной базы данных, серверного REST API, транзакционной бизнес-логики, автоматизированного тестирования и контейнеризированного развертывания.
+## Назначение
+
+Проект выполнен в рамках курсовой работы по базам данных и демонстрирует проектирование
+реляционной схемы, транзакционную бизнес-логику на стороне БД, REST API, автоматическое
+тестирование и контейнеризированное развёртывание.
