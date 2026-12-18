@@ -62,6 +62,24 @@ def test_confirm_booking(client, monkeypatch):
     assert response.json()["status"] == "confirmed"
 
 
+def test_pay_and_confirm_booking(client, monkeypatch):
+    result = {
+        "payment": PAYMENT,
+        "booking": BOOKING
+    }
+    monkeypatch.setattr(
+        bookings_routes,
+        "pay_and_confirm_booking",
+        lambda *args, **kwargs: result,
+    )
+
+    response = client.post("/api/bookings/1/pay-and-confirm")
+
+    assert response.status_code == 201
+    assert response.json()["payment"]["status"] == "succeeded"
+    assert response.json()["booking"]["status"] == "confirmed"
+
+
 def test_pay_missing_booking(client, monkeypatch):
     def pay(*args, **kwargs):
         raise HTTPException(status_code=404, detail="Booking not found")

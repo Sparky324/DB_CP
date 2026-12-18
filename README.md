@@ -66,7 +66,10 @@ DB_CP/
 ```bash
 git clone <repository-url>
 cd DB_CP
+cp .env.example .env
 ```
+
+Перед запуском проверьте значения в `.env` и замените демонстрационные пароли.
 
 Собрать и запустить контейнеры:
 
@@ -204,8 +207,25 @@ docker compose run --rm seed --mode cleanup
 адрес PostgreSQL, доступный с хоста (например, `localhost` при опубликованном
 порту Docker); внутри Compose используется адрес сервиса `db`.
 
-Обновить финансовое материализованное представление можно от имени `owner`:
+### Исследование производительности
 
+Для воспроизводимого сравнения индексов из V009 используйте отдельный
+измерительный сценарий. Он применяет миграции и масштабируемый seed в
+одноразовой БД, создаёт одинаковые клоны «до/после», измеряет планы SELECT
+и запись, а затем удаляет только созданные им БД. Настроенная рабочая БД
+не меняется. Нужны PostgreSQL `POSTGRES_USER` с правом `CREATEDB`/superuser
+и `OWNER_DATABASE_URL`:
+
+```bash
+docker compose run --rm --user "$(id -u):$(id -g)" -v .:/app migrate \
+  python scripts/performance.py --count 100000 --seed 20261217 --repeats 5
+```
+
+Сценарий требует не менее 100 000 генерируемых бронирований и минимум три
+замера. Реальные планы и результаты сохраняются в
+[`docs/performance.md`](docs/performance.md).
+
+Обновить финансовое материализованное представление можно от имени `owner`:
 ```bash
 python scripts/refresh_analytics.py
 python scripts/refresh_analytics.py --concurrently
@@ -227,13 +247,35 @@ docker compose run --rm migrate python scripts/refresh_analytics.py --concurrent
 pip install -r requirements.txt
 ```
 
-Запустить тесты:
+Локально тестовая база создаётся отдельно от основной `airline_db`:
 
 ```bash
-python -m pytest -v
+docker compose exec -T db sh -c 'createdb -U "$POSTGRES_USER" -O "$OWNER_DB_USER" airline_test'
+docker compose run --rm \
+  -e OWNER_DATABASE_URL=postgresql+psycopg://owner:change_owner_password@db:5432/airline_test \
+  migrate
 ```
 
-Для интеграционных тестов необходима доступная тестовая база PostgreSQL и настроенная переменная `TEST_DATABASE_URL`.
+Для запуска тестов с хоста укажите тестовую БД и owner-подключение к ней:
+
+```bash
+export OWNER_DATABASE_URL=postgresql://owner:change_owner_password@localhost:5432/airline_test
+TEST_DATABASE_URL=postgresql+psycopg://app_user:change_app_password@localhost:5432/airline_test \
+  python -m pytest -v
+```
+
+`TEST_DATABASE_URL` по умолчанию в `.env.example` направлен в `airline_test`.
+Перед запуском тестов конфигурация проверяет, что имя БД отличается от
+`DATABASE_URL`; при совпадении тесты не стартуют. Не направляйте тесты на БД с
+ценными данными. Проверки аудита и ссылочных действий используют
+`OWNER_DATABASE_URL`, но только после проверки, что он указывает на ту же
+тестовую БД; запросы приложения по-прежнему выполняются как `app_user`.
+Для чистого повторного тестового окружения удаляйте только
+отдельную БД `airline_test`, никогда не удаляйте основной том через `docker compose down -v`.
+
+В CI `airline_test` используется только для миграций и тестов, а `DATABASE_URL`
+указывает на отдельную `airline_db`. Это сохраняет ту же проверку разделения,
+что и при локальном запуске.
 
 ## CI
 
